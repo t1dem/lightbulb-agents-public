@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-schibsted);
+  --color-night: #0b0a09;
+  --color-paper: #efe9df;
+  /* The bulb's color. On the page it means light: the answer, and a feature as it fires. */
+  --color-tungsten: #ffb067;
+}
+
+:root {
+  /* Keeps text readable when the bulb lights up the ceiling behind it */
+  --shade: 0 1px 2px rgb(11 10 9 / 0.6), 0 0 24px rgb(11 10 9 / 0.6);
+}
+
+html,
+body {
+  background: var(--color-night);
+  color: var(--color-paper);
+  overflow: hidden;
+}
+
+::selection {
+  background: var(--color-tungsten);
+  color: var(--color-night);
+}
+
+/* A feature the run just used glows like a filament, then stays on */
+@keyframes warm {
+  0% {
+    color: rgb(239 233 223 / 0.45);
+  }
+  30% {
+    color: var(--color-tungsten);
+    text-shadow:
+      0 0 14px rgb(255 176 103 / 0.9),
+      var(--shade);
+  }
+  100% {
+    color: var(--color-paper);
+  }
+}
+
+/* A tag drops onto its thread and settles */
+@keyframes tag {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+
+@keyframes subtitle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

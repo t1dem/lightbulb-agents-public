@@ -1,0 +1,38 @@
+{
+  "name": "lightbulb-agents",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "mkdir -p out && concurrently -k -n app,worker,inngest -c yellow,magenta,cyan \"next dev -p 3210\" \"wrangler dev --port 8787 --var INNGEST_DEV:1\" \"inngest-cli dev -u http://localhost:8787/api/inngest --no-discovery\"",
+    "build": "next build",
+    "deploy": "next build && wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit && tsc --noEmit -p worker"
+  },
+  "dependencies": {
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "inngest": "^4.27.0",
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
+    "concurrently": "^10.1.0",
+    "inngest-cli": "^1.53.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "wrangler": "^4.171.0"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

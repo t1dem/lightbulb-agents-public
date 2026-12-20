@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lightbulb-agents",
+  "main": "worker/index.ts",
+  "tsconfig": "worker/tsconfig.json",
+  "compatibility_date": "2026-11-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // The page is static (next build writes it to out/); only the API wakes the worker
+  "assets": {
+    "directory": "out",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "404-page"
+  },
+  // The turning agent's model, same account, no extra key
+  "ai": { "binding": "AI", "remote": true },
+  "durable_objects": {
+    "bindings": [
+      // One per visitor's building
+      { "name": "HOUSES", "class_name": "HouseObject" },
+      // One for everybody: the prompt scores
+      { "name": "EVERYONE", "class_name": "EveryoneObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HouseObject", "EveryoneObject"] }]
+}
