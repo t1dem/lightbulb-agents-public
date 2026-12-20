@@ -1,8 +1,19 @@
+<div align="center">
+
 # Lightbulb Agents
 
 **How many AI agents does it take to change a lightbulb?<br>Six, plus you holding the ladder. Fifteen steps, if nobody turns it the wrong way.**
 
 [Live demo](https://lightbulb-agents.t1demdev.workers.dev/) · [Try all twelve](#try-it) · [The twelve primitives](#the-twelve-primitives) · [Run it locally](#run-it-locally) · [Status](#status)
+
+<img src="docs/lit.jpg" width="880" alt="The room after a finished job: the ceiling bulb is on, all twelve small bulbs on the string are lit, and the page reads One human, 6 agents, 15 steps">
+
+</div>
+
+| Someone has to hold the ladder | The physicist turns the house | Cancelled during warm-up |
+|---|---|---|
+| <img src="docs/ladder.jpg" width="250" alt="A new bulb hangs just below the open ceiling socket"> | <img src="docs/house-turning.jpg" width="250" alt="The ceiling, the string of bulbs and the pull chain swing around a bulb that stays still"> | <img src="docs/cancelled.jpg" width="250" alt="The string of small bulbs is lit, the ceiling bulb stays dark"> |
+| The electrician won't climb alone. You have eight seconds before the neighbor does it. | The bulb doesn't move. The ceiling, the string and the chain go around it. | The job stops in its sleep. That lights the last of the twelve small bulbs. |
 
 You click one button in a dark 3D room. A dispatcher opens a ticket, an inspector certifies the ladder, an electrician refuses to climb until someone holds it, and a physicist keeps the bulb perfectly still while the whole house rotates around it. Then nine neighbors hear about it, and the utility company sends the bills.
 
