@@ -2,7 +2,7 @@
 
 import { Html, useGLTF } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { Action } from "@/lib/actions";
 import { type Firing, PERSONA_NAMES, PERSONAS, type Primitive, type Tally } from "@/lib/house";
@@ -32,7 +32,7 @@ const WHAT: Record<Primitive, string> = {
   "Wait for event": "The run pauses until someone holds the ladder.",
   "Sleep and cancel": "Five seconds of warm-up. A pull on the chain cancels it.",
   "Fan-out": "One event tells all nine flats.",
-  "Agent Evals": "Three prompts for the turning agent. Every run scores one.",
+  "Agent Evals": "Each finished run gets one evaluation: did the bulb go in on the first try?",
   Throttling: "The intercom reaches three flats at a time.",
   Batching: "Meter readings, billed up to five at once.",
   Debounce: "Pull the chain a few times. Only the last pull counts.",
@@ -40,6 +40,10 @@ const WHAT: Record<Primitive, string> = {
   "Concurrency keys": "One electrician per building.",
   Priority: "A dark bathroom jumps the queue.",
 };
+
+// Said instead of the run's own line. A firing doesn't name its run, so neither does this;
+// the counts are under "Prompt results".
+const PROOF: Partial<Record<Primitive, string>> = { "Agent Evals": "Inngest recorded an evaluation." };
 
 // A plain bulb change never reaches these
 const TRY: Partial<Record<Primitive, { label: string; action: Action }>> = {
@@ -108,15 +112,41 @@ function justFired(fired: GarlandProps["fired"]) {
   return latest >= 0 && Date.now() - at < SHOW_MS ? latest : null;
 }
 
-/** Every visitor's runs so far, per prompt. */
-function Scores({ everyone }: { everyone: Tally }) {
+/** Every visitor's runs so far, per prompt, folded away. Unmounts with its tag, so it always starts closed. */
+function PromptResults({ id, everyone }: { id: string; everyone: Tally }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Where the tag has to scroll, opening this shows the results rather than hiding them below
+    const body = toggle.current?.closest(".bulb-tag-body");
+    if (open && body) body.scrollTop = body.scrollHeight;
+  }, [open]);
   const tried = PERSONAS.filter((p) => everyone[p].runs > 0);
   if (tried.length === 0) return null;
-  const parts = tried.map((p) => `${PERSONA_NAMES[p]} ${everyone[p].litFirstTry} of ${everyone[p].runs}`);
   return (
-    <p className="mt-2 border-t border-paper/10 pt-2 text-[13px] leading-snug text-paper/55">
-      Lit first try, all visitors: {parts.join(", ")}.
-    </p>
+    <div className="bulb-tag-results">
+      <button ref={toggle} type="button" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        Prompt results
+      </button>
+      {open && (
+        <div id={id}>
+          <dl>
+            {tried.map((p) => {
+              const { litFirstTry, runs } = everyone[p];
+              return (
+                <div key={p}>
+                  <dt>{PERSONA_NAMES[p]}</dt>
+                  <dd>
+                    {litFirstTry} of {runs} first-try
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <p>Counted across all visitors.</p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -126,9 +156,14 @@ function Tag({
   firing,
   open,
   everyone,
+  scene,
+  width,
+  height,
   onRun,
   onEnter,
   onLeave,
+  onFocus,
+  onDismiss,
   ref,
 }: {
   index: number;
@@ -136,42 +171,113 @@ function Tag({
   firing: Firing | undefined;
   open: boolean;
   everyone: Tally | null | undefined;
+  scene: HTMLCanvasElement;
+  width: number;
+  height: number;
   onRun: (action: Action) => void;
   onEnter: () => void;
   onLeave: () => void;
+  onFocus: (focused: boolean) => void;
+  onDismiss: () => void;
   ref: (element: HTMLDivElement | null) => void;
 }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const tag = wrap.current;
+      if (!tag) return;
+      const { top, left, right } = tag.getBoundingClientRect();
+      // The string sags, so a tag at its end would cover the bulbs next to it. Hang it below them.
+      let lowest = top;
+      for (const bulb of document.querySelectorAll("[data-bulb-tag]")) {
+        const tip = bulb.getBoundingClientRect();
+        if (tip.left > left && tip.left < right) lowest = Math.max(lowest, tip.top);
+      }
+      tag.style.setProperty("--drop", `${Math.ceil(lowest - top) + 12}px`);
+      // The scene clips what hangs out of it, and on a phone it is short. What doesn't fit scrolls.
+      tag.style.setProperty("--room", `${Math.floor(scene.getBoundingClientRect().bottom - top)}px`);
+    };
+    measure();
+    // After a resize the bulbs take a frame to get to their new places
+    const settled = window.setTimeout(measure, 100);
+    return () => window.clearTimeout(settled);
+  }, [open, scene, width, height]);
   const tryIt = firing ? undefined : TRY[primitive];
-  // Edge bulbs open their tag inward, so it stays on screen; the thread stays under the bulb
-  const shift = (index / (ORDER.length - 1)) * 100;
+  // Edge bulbs open their tag inward, so it stays on screen; the light still falls from the bulb.
+  // The 16px keep that light clear of the rounded corners.
+  const ratio = index / (ORDER.length - 1);
+  const under = `calc(${ratio * 100}% + ${16 - 32 * ratio}px)`;
+  const detail = `bulb-detail-${index}`;
   return (
-    <div ref={ref} className="pointer-events-none relative transition-opacity duration-300">
+    <div
+      ref={ref}
+      data-bulb-tag=""
+      className="bulb-tag-anchor"
+      style={{ "--under": under } as CSSProperties}
+      // Only the keyboard holds a tag open by focus; a mouse or a finger has hover and pin
+      onFocus={(event) => {
+        if (event.target.matches(":focus-visible")) onFocus(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onFocus(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        trigger.current?.focus({ preventScroll: true });
+        onDismiss();
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="bulb-tag-key"
+        aria-label={`${primitive}, bulb ${index + 1} of ${ORDER.length}, ${firing ? "lit" : "unlit"}`}
+        aria-expanded={open}
+        aria-controls={open ? detail : undefined}
+        aria-describedby={open ? `${detail}-text` : undefined}
+        onClick={() => onFocus(true)}
+      />
       {open && (
         <div
-          className="pointer-events-auto absolute top-0 left-0 w-[16.5rem] pt-3"
-          style={{ transform: `translateX(-${shift}%)` }}
-          onPointerEnter={onEnter}
-          onPointerLeave={onLeave}
+          ref={wrap}
+          className="bulb-tag-wrap"
+          data-lit={!!firing}
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "touch") onEnter();
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType !== "touch") onLeave();
+          }}
           // A click on the tag is not a click on the bulb behind it
           onClick={(event) => event.stopPropagation()}
         >
-          {/* The tag hangs off its bulb on a thread */}
-          <span aria-hidden className="absolute top-0 h-3 w-px bg-paper/40" style={{ left: `${shift}%` }} />
-          {/* Dark and solid, so it reads even against the lit ceiling */}
-          <div className="origin-top animate-[tag_0.45s_cubic-bezier(0.2,1.4,0.4,1)] rounded-xl border border-paper/10 bg-night/85 px-3.5 pt-2.5 pb-3 shadow-[0_16px_40px_-12px_rgb(0_0_0/0.85)] backdrop-blur-md">
-            {/* A feature this run used is lit, in the bulb's color */}
-            <p className={`text-[15px] font-semibold tracking-[-0.01em] ${firing ? "text-tungsten" : "text-paper"}`}>{primitive}</p>
-            <p className="mt-0.5 text-pretty text-[14px] leading-snug text-paper/70">{firing ? firing.proof : WHAT[primitive]}</p>
-            {primitive === "Agent Evals" && everyone && <Scores everyone={everyone} />}
-            {tryIt && (
-              <button
-                type="button"
-                onClick={() => onRun(tryIt.action)}
-                className="mt-3 h-8 rounded-full bg-paper/10 px-3.5 text-[13px] font-medium text-paper transition-colors duration-300 hover:bg-tungsten hover:text-night"
-              >
-                {tryIt.label}
-              </button>
-            )}
+          <div className="bulb-tag" id={detail}>
+            <div className="bulb-tag-body">
+              <div className="bulb-tag-head">
+                <p className="bulb-tag-name">{primitive}</p>
+                <p className="bulb-tag-state">{firing ? "Lit" : "Unlit"}</p>
+              </div>
+              <p className="bulb-tag-text" id={`${detail}-text`}>
+                {firing ? (PROOF[primitive] ?? firing.proof) : WHAT[primitive]}
+              </p>
+              {primitive === "Agent Evals" && everyone && <PromptResults id={`${detail}-results`} everyone={everyone} />}
+              {tryIt && (
+                <button
+                  type="button"
+                  className="bulb-tag-action"
+                  onClick={(event) => {
+                    // This button goes away once the bulb lights; keep the keyboard on the bulb
+                    if (event.detail === 0) trigger.current?.focus({ preventScroll: true });
+                    onRun(tryIt.action);
+                  }}
+                >
+                  {tryIt.label}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -183,6 +289,7 @@ function Tag({
 export function Garland({ fired, everyone, onRun }: GarlandProps) {
   const { scene } = useGLTF(BULB_URL);
   const { width, height } = useThree((state) => state.size);
+  const canvas = useThree((state) => state.gl.domElement);
   const { hangs, wire, scale, length, spacing } = useMemo(() => layout(width, height), [width, height]);
   useEffect(() => () => wire.dispose(), [wire]);
 
@@ -225,7 +332,29 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
   const [pinned, setPinned] = useState<number | null>(null);
   const leaving = useRef<number | undefined>(undefined);
   const recent = justFired(fired);
-  const shown = hovered ?? pinned ?? recent;
+  const [focused, setFocused] = useState<number | null>(null);
+  const [dismissedAt, setDismissedAt] = useState<number | undefined>(undefined);
+  const recentAt = recent !== null ? fired?.[ORDER[recent]]?.at : undefined;
+  const shown = hovered ?? focused ?? pinned ?? (recentAt !== dismissedAt ? recent : null);
+  const pickedAt = useRef(-1);
+  const dismiss = useCallback(() => {
+    setHovered(null);
+    setFocused(null);
+    setPinned(null);
+    setDismissedAt(recentAt);
+  }, [recentAt]);
+  useEffect(() => {
+    const outside = (e: MouseEvent) => {
+      if (e.timeStamp !== pickedAt.current && !(e.target instanceof Element && e.target.closest("[data-bulb-tag]"))) setPinned(null);
+    };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") dismiss(); };
+    window.addEventListener("click", outside);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("click", outside);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [dismiss]);
 
   // The bulb and its tag each say where the pointer is. The scene reports leaving the bulb
   // after the page reports entering the tag, so keep both rather than trust the last word.
@@ -241,6 +370,16 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
   };
   const pick = (index: number) => setPinned((pin) => (pin === index ? null : index));
   useEffect(() => () => window.clearTimeout(leaving.current), []);
+  // The tag's button goes away under the pointer when its bulb lights, and then the tag
+  // never hears the pointer leave. The next thing the pointer is over tells.
+  useEffect(() => {
+    const elsewhere = (event: PointerEvent) => {
+      const { tag } = over.current;
+      if (tag >= 0 && !tags.current[tag]?.contains(event.target as Node)) point("tag", tag, false);
+    };
+    window.addEventListener("pointerover", elsewhere);
+    return () => window.removeEventListener("pointerover", elsewhere);
+  }, []);
 
   useFrame((state, delta) => {
     const h = Math.min(delta, 1 / 30);
@@ -289,7 +428,12 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
     // When the whole house turns, the string turns with it; an open tag would fly across the screen
     const spin = root.current?.parent?.rotation.y ?? 0;
     const still = Math.abs(Math.sin(spin / 2)) < 0.01;
-    for (const tag of tags.current) if (tag) tag.style.opacity = still ? "1" : "0";
+    for (const tag of tags.current) {
+      if (tag && tag.inert === still) {
+        tag.inert = !still;
+        tag.style.opacity = still ? "1" : "0";
+      }
+    }
   });
 
   const nudge = (i: number) => {
@@ -333,7 +477,7 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
                 event.stopPropagation();
                 document.body.style.cursor = "pointer";
                 nudge(i);
-                point("bulb", i, true);
+                if (event.pointerType !== "touch") point("bulb", i, true);
               }}
               onPointerOut={() => {
                 document.body.style.cursor = "";
@@ -341,6 +485,7 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
               }}
               onClick={(event: ThreeEvent<MouseEvent>) => {
                 event.stopPropagation();
+                pickedAt.current = event.nativeEvent.timeStamp;
                 pick(i);
               }}
             >
@@ -357,7 +502,12 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
                 firing={firing}
                 open={shown === i}
                 everyone={everyone}
+                scene={canvas}
+                width={width}
+                height={height}
                 onRun={onRun}
+                onFocus={(active) => setFocused((previous) => active ? i : previous === i ? null : previous)}
+                onDismiss={dismiss}
                 onEnter={() => point("tag", i, true)}
                 onLeave={() => point("tag", i, false)}
               />
