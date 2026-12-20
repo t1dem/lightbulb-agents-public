@@ -36,8 +36,7 @@ const TURNING: Record<Technique, string> = {
   "rotate-the-house": "Holding the bulb still. Rotating the house.",
 };
 
-function statusLine(job: Job | undefined, told: number): string {
-  if (!job) return "Find out. One click, about fifteen seconds.";
+function statusLine(job: Job, told: number): string {
   if (job.status === "waiting-for-holder" && !job.heldBy) return "Someone has to hold the ladder. You, or the neighbor.";
   switch (job.status) {
     case "queued":
@@ -65,8 +64,7 @@ function statusLine(job: Job | undefined, told: number): string {
 }
 
 /** The answer to the question, counted as agents join the job. */
-function Tally({ job }: { job: Job | undefined }) {
-  if (!job) return null;
+function Tally({ job }: { job: Job }) {
   const agents = `${job.agents.length} agent${job.agents.length === 1 ? "" : "s"}`;
   if (job.status === "lit") {
     // The neighbor is one of the agents; only you count as the human
@@ -191,16 +189,25 @@ export function Lightbulb() {
       {/* Phones scroll the text under the fixture; wide screens put it in the bottom corner */}
       <div className="absolute inset-x-0 top-[44%] bottom-0 overflow-y-auto overscroll-contain xl:pointer-events-none xl:inset-0 xl:overflow-visible">
         <div className="mx-auto flex max-w-xl flex-col px-5 pt-4 pb-12 sm:px-8 xl:h-full xl:max-w-none xl:flex-row xl:items-end xl:p-12">
-          <section className="xl:pointer-events-auto xl:w-[27rem] xl:[text-shadow:0_1px_2px_rgb(11_10_9/0.5)]">
+          <section
+            // On wide screens the room the report needs waits below, so the question stays put when the first run starts
+            className={`${job ? "" : actionError ? "xl:pb-[calc(0.65rem+1.25*clamp(1.35rem,1.75vw,1.7rem))] " : "xl:pb-[calc(3.11rem+1.25*clamp(1.35rem,1.75vw,1.7rem))] "}xl:pointer-events-auto xl:w-[27rem] xl:[text-shadow:0_1px_2px_rgb(11_10_9/0.5)]`}
+          >
             <h1 className="text-balance text-[clamp(2.25rem,3.3vw,3.4rem)] font-semibold leading-[1.02] tracking-[-0.035em]">
               How many AI agents does it take to change a lightbulb?
             </h1>
-            {/* Fixed heights: the block sits on the bottom edge, so a growing line would push the question up */}
-            <div className="mt-5 h-[1.25em] text-[clamp(1.35rem,1.75vw,1.7rem)] font-medium leading-tight tracking-[-0.02em]">
-              <Tally job={job} />
-            </div>
-            <p className="mt-1.5 min-h-[1.4em] text-pretty text-[17px] leading-snug text-paper/70" aria-live="polite">
-              {actionError ?? statusLine(job, told)}
+            {/* Fixed heights: the block sits on the bottom edge, so a growing line would push the question up.
+                Before the first run there is nothing to report, and the button sits right under the question. */}
+            {job && (
+              <div className="mt-5 h-[1.25em] text-[clamp(1.35rem,1.75vw,1.7rem)] font-medium leading-tight tracking-[-0.02em]">
+                <Tally job={job} />
+              </div>
+            )}
+            <p
+              className={`text-pretty text-[17px] leading-snug text-paper/70 ${job ? "mt-1.5 min-h-[1.4em]" : actionError ? "mt-4" : ""}`}
+              aria-live="polite"
+            >
+              {actionError ?? (job && statusLine(job, told))}
             </p>
             <div className="mt-6 flex h-12 items-center gap-5">
               {job?.status === "warming" ? (
