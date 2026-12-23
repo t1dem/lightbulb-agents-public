@@ -8,7 +8,7 @@
 
 <img src="docs/tour.gif" width="640" alt="The house turns around a bulb that stays still, the bulb lights, then a run is cancelled and the twelfth small bulb comes on">
 
-<sub>Sped-up cuts from a recorded production run.</sub>
+<sub>Sped-up cuts from a recorded production run with a 5-second warm-up. The live demo now warms up for 10 seconds.</sub>
 
 </div>
 
@@ -17,7 +17,7 @@
 | <img src="docs/ladder.jpg" width="250" alt="A new bulb hangs just below the open ceiling socket"> | <img src="docs/house-turning.jpg" width="250" alt="The ceiling, the string of bulbs and the pull chain swing around a bulb that stays still"> | <img src="docs/cancelled.jpg" width="250" alt="The string of small bulbs is lit, the ceiling bulb stays dark"> |
 | The electrician won't climb alone. You have eight seconds before the neighbor does it. | The bulb doesn't move. The ceiling, the string and the chain go around it. | The job stops in its sleep. That lights the last of the twelve small bulbs. |
 
-You click one button in a dark 3D room. A dispatcher opens a ticket, an inspector certifies the ladder, an electrician refuses to climb until someone holds it, and a physicist keeps the bulb perfectly still while the whole house rotates around it. Then nine neighbors hear about it, and you get a receipt.
+You click one button in a dark 3D room. A dispatcher opens a ticket, an inspector certifies the ladder, an electrician refuses to climb until someone holds it, and a physicist keeps the bulb perfectly still while the whole house rotates around it. Then nine neighbors hear about it.
 
 Each of those is an [Inngest](https://www.inngest.com) step, event or function run. A string of twelve small bulbs hangs across the ceiling, one per Inngest primitive, and each lights up when a run uses it.
 
@@ -54,9 +54,9 @@ Names link to the Inngest docs, the last column to the code.
 5. **The warm-up timer** gives the filament ten seconds, and the run sleeps through them. Cancel now, by button or by chain, and the job is off.
 6. **The light comes on.** Nine tenants hear the news, three every three seconds, and switch on their own lights. Their meter readings are billed in batches of up to five.
 
-When it's over, the page answers its own question: "One human, 6 agents, 15 steps." If the neighbor held the ladder, it's "No humans, 7 agents, 16 steps." A receipt comes with it. The counts and the time are from the run. The prices are made up.
+When it's over, the page answers its own question: "One human, 6 agents, 15 steps." If the neighbor held the ladder, it's "No humans, 7 agents, 16 steps."
 
-<img src="docs/lit.jpg" width="720" alt="The bulb and the whole string are lit. The page reads: No humans, 7 agents, 16 steps. A paper receipt totals $3,059">
+<img src="docs/lit.jpg" width="720" alt="The bulb and the whole string are lit. The page reads: No humans, 7 agents, 16 steps.">
 
 The page counts the work you can see. The Inngest trace has more steps, because bookkeeping like saving the score isn't counted.
 
@@ -139,7 +139,7 @@ Both keys come from your Inngest Cloud environment, and Wrangler prompts for the
 
 ## Status
 
-On 23 December 2026, `scripts/smoke.py --require-model` passed against this version on Cloudflare in 123 seconds, with a live model answer: seven bulbs after the ordinary job, eleven after rush hour, twelve after the cancelled one.
+On 23 December 2026, `scripts/smoke.py --require-model` passed against this workflow code on Cloudflare in 123 seconds, with a live model answer: seven bulbs after the ordinary job, eleven after rush hour, twelve after the cancelled one.
 
 The 47-second job in the headline and the recorded tour come from the same script earlier that day, on the previous deployment, which had a five-second warm-up. The warm-up is ten seconds now.
 

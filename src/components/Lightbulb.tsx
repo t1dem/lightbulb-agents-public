@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Action } from "@/lib/actions";
 import { type House, type Job, type LogLine, NEIGHBOR_WAITS_S, PRIMITIVES, type Primitive, type Technique, WARM_UP_S } from "@/lib/house";
 import { TENANTS } from "@/lib/tenants";
-import { Receipt } from "./Receipt";
 import { unlockSound } from "./sound";
 import { houseTurn } from "./turn";
 import { type Outcome, useBuilding } from "./useHouse";
@@ -117,7 +116,9 @@ function Subtitle({ line }: { line: LogLine | undefined }) {
       key={`${line.at}-${line.who}`}
       className="pointer-events-none absolute inset-x-0 top-[44%] mx-auto max-w-[30rem] -translate-y-[calc(100%+1rem)] xl:max-w-[20rem] animate-[subtitle_0.35s_ease-out] px-6 text-center text-[17px] leading-snug text-paper [text-shadow:var(--shade)] xl:top-auto xl:bottom-12 xl:translate-y-0 xl:text-[19px]"
     >
-      <span className="text-paper/75">{line.who}.</span> {line.text}
+      <span className="text-paper/75">{line.who}.</span>{" "}
+      {/* The chain reports "settled on on." */}
+      {line.text.replace(/settled on (on|off)\.$/, "settled on “$1”.")}
     </p>
   );
 }
@@ -296,8 +297,6 @@ export function Lightbulb() {
         : isCancelling
           ? "Asking Inngest to cancel it."
           : statusLine(job, told);
-  // One slip per finished job, and one for the whole evening once all twelve are lit
-  const billed = !house || !job || open ? [] : allLit ? house.jobs : job.status === "lit" && job.finishedAt ? [job] : [];
 
   return (
     <main className="relative h-dvh w-full overflow-hidden">
@@ -320,7 +319,7 @@ export function Lightbulb() {
 
       {/* Phones scroll the text under the fixture; wide screens put it in the bottom corner */}
       <div className="absolute inset-x-0 top-[44%] bottom-0 overflow-y-auto overscroll-contain xl:pointer-events-none xl:inset-0 xl:overflow-visible">
-        <div className="mx-auto flex max-w-xl flex-col gap-8 px-5 pt-4 pb-12 sm:px-8 xl:h-full xl:max-w-none xl:flex-row xl:items-end xl:justify-between xl:p-12">
+        <div className="mx-auto max-w-xl px-5 pt-4 pb-12 sm:px-8 xl:flex xl:h-full xl:max-w-none xl:items-end xl:p-12">
           <section className="xl:pointer-events-auto xl:w-[clamp(28rem,27vw,34rem)] xl:[text-shadow:0_1px_2px_rgb(11_10_9/0.5)]">
             {replaying && (
               <p className="mb-4 text-[17px] font-semibold leading-snug text-tungsten">Recorded live run (Cloudflare prod, 12/12)</p>
@@ -350,7 +349,7 @@ export function Lightbulb() {
                   <button type="button" onClick={tour.stop} className={MAIN}>
                     Back to the live demo
                   </button>
-                  {tour.seconds < tour.length && (
+                  {tour.seconds < tour.length && !allLit && (
                     <button type="button" onClick={tour.skip} className={LINK}>
                       Skip to 12 / 12
                     </button>
@@ -417,7 +416,6 @@ export function Lightbulb() {
             </div>
             <Progress fired={house?.fired} rushLeft={rushNext && !open ? unlit.length : 0} />
           </section>
-          {billed.length > 0 && !trouble && <Receipt key={billed.length} jobs={billed} />}
         </div>
       </div>
 
