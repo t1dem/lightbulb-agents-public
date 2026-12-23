@@ -139,9 +139,9 @@ Both keys come from your Inngest Cloud environment, and Wrangler prompts for the
 
 ## Status
 
-On 23 December 2026, `scripts/smoke.py --require-model` passed against the Cloudflare deployment in 104 seconds, with a live model answer: seven bulbs after the ordinary job, eleven after rush hour, twelve after the cancelled one. Inngest confirmed the cancellation less than four seconds after the click. One of the rush-hour jobs is the one in the headline: 7 agents, 16 steps, one house rotation, 47 seconds.
+On 23 December 2026, `scripts/smoke.py --require-model` passed against this version on Cloudflare in 123 seconds, with a live model answer: seven bulbs after the ordinary job, eleven after rush hour, twelve after the cancelled one.
 
-That run was against the previous deployment, with a five-second warm-up. The current code passed the same script against the local Inngest Dev Server. The production check gets repeated right after this version is deployed.
+The 47-second job in the headline and the recorded tour come from the same script earlier that day, on the previous deployment, which had a five-second warm-up. The warm-up is ten seconds now.
 
 ## Credits
 
