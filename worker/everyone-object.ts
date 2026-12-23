@@ -3,8 +3,11 @@ import { emptyTally, type Persona, type Tally } from "../src/lib/house";
 
 /** One tally for every visitor: how often each prompt got the bulb in on the first try. */
 export class EveryoneObject extends DurableObject<Env> {
-  /** Cap public activity across all buildings; opening a new tab does not reset it. */
-  async admit(cost: number): Promise<boolean> {
+  /**
+   * Cap public activity across all buildings; opening a new tab does not reset it.
+   * Returns null when there is room, else the time the exhausted limit starts over.
+   */
+  async admit(cost: number): Promise<number | null> {
     const now = Date.now();
     const utc = new Date(now);
     const month = utc.getUTCFullYear() * 12 + utc.getUTCMonth();
@@ -15,11 +18,13 @@ export class EveryoneObject extends DurableObject<Env> {
     const monthly = saved?.month === month ? (saved.monthly ?? 0) : 0;
     const daily = saved?.day === day ? saved.daily : 0;
     const recent = saved?.minute === minute ? saved.recent : 0;
-    if (monthly + cost > 12_000 || daily + cost > 2_400 || recent + cost > 250) return false;
+    if (monthly + cost > 12_000) return Date.UTC(utc.getUTCFullYear(), utc.getUTCMonth() + 1);
+    if (daily + cost > 2_400) return (day + 1) * 86_400_000;
+    if (recent + cost > 250) return (minute + 1) * 60_000;
     await this.ctx.storage.put("admission", {
       month, monthly: monthly + cost, day, daily: daily + cost, minute, recent: recent + cost,
     });
-    return true;
+    return null;
   }
 
   async record(persona: Persona, litFirstTry: boolean): Promise<Tally> {

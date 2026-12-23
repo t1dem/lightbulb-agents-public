@@ -33,13 +33,14 @@ def main():
     building = "qa" + uuid.uuid4().hex[:15]
 
     def request(action=None):
+        headers = {"User-Agent": "lightbulb-agents-smoke/1.0"}
         if action is None:
-            req = f"{base_url}/api/house?building={building}"
+            req = urllib.request.Request(f"{base_url}/api/house?building={building}", headers=headers)
         else:
             req = urllib.request.Request(
                 f"{base_url}/api/act",
                 data=json.dumps({"building": building, "action": action}).encode(),
-                headers={"Content-Type": "application/json"},
+                headers={**headers, "Content-Type": "application/json"},
             )
         with urllib.request.urlopen(req, timeout=10) as response:
             return json.load(response)
@@ -103,7 +104,8 @@ def main():
     await_house(lambda h: job(h, cancelled).get("status") == "warming", "a sleeping warm-up")
     request({"type": "flip", "on": False})
     await_house(lambda h: job(h, cancelled).get("status") == "cancelled", "Inngest's confirmed cancellation")
-    time.sleep(6)
+    # Past the end of the ten-second warm-up, when an uncancelled run would have lit the bulb
+    time.sleep(11)
     house = request()
     require(job(house, cancelled)["status"] == "cancelled" and not house["lightOn"], "Cancelled job resumed or stayed on")
     require(not any(tenant["jobId"] == cancelled for tenant in house["tenants"]), "Cancelled job still notified tenants")

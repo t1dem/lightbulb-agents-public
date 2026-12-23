@@ -50,6 +50,9 @@ export function emptyTally(): Tally {
 /** How long the neighbor finishes their tea before coming out to hold the ladder. */
 export const NEIGHBOR_WAITS_S = 8;
 
+/** How long the filament warms up. The run sleeps through it, and only then can it be cancelled. */
+export const WARM_UP_S = 10;
+
 export type JobStatus =
   | "queued"
   | "checking"
@@ -77,6 +80,7 @@ export type Job = {
   turns: number;
   heldBy?: "you" | "neighbor";
   waitingSince?: number;
+  warmingSince?: number;
   lobbySignIns?: number;
   inspections?: number;
   agents: string[];

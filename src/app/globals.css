@@ -9,6 +9,8 @@
 }
 
 :root {
+  /* The empty room, 320 px wide and blurred, inline so it is there with the first paint */
+  --poster: url("data:image/jpeg;base64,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");
   /* Keeps text readable when the bulb lights up the ceiling behind it */
   --shade: 0 1px 2px rgb(11 10 9 / 0.6), 0 0 24px rgb(11 10 9 / 0.6);
 }
@@ -23,6 +25,20 @@ body {
 ::selection {
   background: var(--color-tungsten);
   color: var(--color-night);
+}
+
+/* What you see before the scene: the same ceiling, out of focus, then the scene comes in over it */
+.scene {
+  background:
+    radial-gradient(ellipse 60% 75% at 50% 30%, rgb(255 138 46 / 0.2), transparent),
+    var(--poster) center / cover no-repeat #17120d;
+}
+.scene-canvas {
+  opacity: 0;
+  transition: opacity 0.9s ease-out;
+}
+.scene-canvas[data-ready="true"] {
+  opacity: 1;
 }
 
 /* A feature the run just used glows like a filament, then stays on */
@@ -299,6 +315,56 @@ body {
   }
   .bulb-tag-action {
     padding: 0 20px;
+  }
+}
+
+/* A slip from the utility company, printed when a job is done */
+.receipt {
+  width: min(100%, 19rem);
+  flex-shrink: 0;
+  padding: 18px 20px 22px;
+  background: linear-gradient(#e9dfce, #ddd0bb);
+  color: #241c14;
+  font-size: 16px;
+  line-height: 1.55;
+  box-shadow: 0 18px 40px -14px rgb(11 10 9 / 0.8);
+  /* Torn off the roll */
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 5px) no-repeat,
+    linear-gradient(135deg, #000 50%, #0000 50%) bottom left / 10px 5px repeat-x;
+  animation: receipt 0.9s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.receipt-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.receipt-sub {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed rgb(36 28 20 / 0.4);
+}
+.receipt-total {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgb(36 28 20 / 0.4);
+  font-size: 18px;
+  font-weight: 600;
+}
+.receipt-note {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgb(36 28 20 / 0.85);
+}
+
+@keyframes receipt {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -8px;
+  }
+  to {
+    clip-path: inset(0);
   }
 }
 

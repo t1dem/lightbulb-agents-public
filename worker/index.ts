@@ -67,7 +67,11 @@ async function act(request: Request) {
 
   // A bulb fans out to nine tenant jobs, so charge it more than a switch pull.
   const cost = action.type === "rush" ? 66 : action.type === "change" ? 20 : 1;
-  if (!(await admit(cost))) return Response.json({ error: "The demo is busy. Please try again later." }, { status: 429 });
+  const retryAt = await admit(cost);
+  if (retryAt !== null) {
+    // Sent as a wait, not a time, so a visitor's wrong clock can't stretch the countdown
+    return Response.json({ error: "The demo budget is spent.", retryInMs: retryAt - Date.now() }, { status: 429 });
+  }
 
   switch (action.type) {
     case "change":

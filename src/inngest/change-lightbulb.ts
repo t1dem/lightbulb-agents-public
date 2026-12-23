@@ -9,6 +9,7 @@ import {
   stepDone,
   type Technique,
   updateJob,
+  WARM_UP_S,
 } from "@/lib/house";
 import { TENANTS } from "@/lib/tenants";
 import { change, recordEval } from "../../worker/store";
@@ -162,14 +163,14 @@ export const changeLightbulb = inngest.createFunction(
 
     await step.run("start-the-warm-up", () =>
       change(building, (house) => {
-        updateJob(house, jobId, { status: "warming", turns: 4 });
+        updateJob(house, jobId, { status: "warming", warmingSince: Date.now(), turns: 4 });
         // Power goes on with the warm-up, so a pull now means "off"
         house.lightOn = true;
-        say(house, "Warm-up timer", "Filament warming up. Five seconds. Pull the chain to cancel.", jobId);
+        say(house, "Warm-up timer", "Filament warming up. Ten seconds. Pull the chain to cancel.", jobId);
       }),
     );
     // The run sleeps here; a warm-up cancel event ends it
-    await step.sleep("let-the-filament-warm-up", "5s");
+    await step.sleep("let-the-filament-warm-up", `${WARM_UP_S}s`);
     otherSteps += 1;
 
     await step.run("let-there-be-light", () =>
@@ -192,7 +193,7 @@ export const changeLightbulb = inngest.createFunction(
       change(building, (house) => {
         const job = findJob(house, jobId);
         updateJob(house, jobId, { finishedAt: Date.now(), steps: (job?.steps ?? 0) + otherSteps });
-        fire(house, "Fan-out", `One event, ${TENANTS.length} tenant runs.`);
+        fire(house, "Fan-out", "One step, nine events, nine runs.");
       }),
     );
 

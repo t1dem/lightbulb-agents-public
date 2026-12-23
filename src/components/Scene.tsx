@@ -2,13 +2,14 @@
 
 import { Environment, useGLTF, useTexture } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Bloom, EffectComposer, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { Job } from "@/lib/house";
-import { BULB_URL, bulbParts, clearGlass } from "./bulb";
+import { type Job, WARM_UP_S } from "@/lib/house";
+import { BULB_URL, bulbParts, clearGlass, heatFilament } from "./bulb";
 import { Garland, type GarlandProps } from "./Garland";
 import { grip, PullChain, SOCKET_URL } from "./PullChain";
+import { houseTurn } from "./turn";
 import { cameraHome, FOV, LOOK_AT } from "./view";
 
 // Socket hangs from the ceiling at the origin, in meters.
@@ -29,6 +30,11 @@ export type SceneState = {
 };
 
 type Pose = { y: number; spin: number; roomSpin: number; glow: number; flicker: boolean };
+
+// ToneMappingMode.ACES_FILMIC. The enum lives in a package this one doesn't depend on directly.
+const ACES_FILMIC = 6;
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function poseFor({ job, lightOn }: SceneState): Pose {
   const seatedAndLit = { y: SEATED_Y, spin: 4 * QUARTER, roomSpin: 0, glow: lightOn ? 1 : 0, flicker: false };
@@ -113,6 +119,7 @@ function Bulb({ pose, bulbY }: { pose: Pose; bulbY: { current: number } }) {
   const group = useRef<THREE.Group>(null);
   const light = useRef<THREE.PointLight>(null);
   const glow = useRef(0);
+  const warm = useRef(0);
 
   const { filament, glass } = useMemo(() => {
     const parts = bulbParts(scene);
@@ -128,14 +135,19 @@ function Bulb({ pose, bulbY }: { pose: Pose; bulbY: { current: number } }) {
     g.rotation.y = THREE.MathUtils.damp(g.rotation.y, pose.spin, 6, delta);
     bulbY.current = g.position.y;
 
-    const flicker = pose.flicker ? 0.6 + 0.4 * Math.sin(state.clock.elapsedTime * 23) * Math.sin(state.clock.elapsedTime * 7) : 1;
-    glow.current = THREE.MathUtils.damp(glow.current, pose.glow * flicker, pose.glow > glow.current ? 3 : 9, delta);
+    // The filament takes the whole warm-up to come up from a dull red
+    warm.current = pose.flicker && pose.glow > 0 ? Math.min(1, warm.current + delta / WARM_UP_S) : 0;
+    const flicker = pose.flicker && !reducedMotion() ? 0.6 + 0.4 * Math.sin(state.clock.elapsedTime * 23) * Math.sin(state.clock.elapsedTime * 7) : 1;
+    glow.current = THREE.MathUtils.damp(glow.current, pose.glow * flicker * (pose.flicker ? 0.35 + 1.4 * warm.current : 1), pose.glow > glow.current ? 3 : 9, delta);
 
-    if (filament) filament.emissiveIntensity = glow.current * 12;
+    if (filament) {
+      heatFilament(filament, pose.flicker ? warm.current * 0.6 : glow.current);
+      filament.emissiveIntensity = glow.current * 12;
+    }
     // A faint warm haze in the glass, like a real bulb
-    if (glass) glass.emissiveIntensity = glow.current * 0.35;
+    if (glass) glass.emissiveIntensity = glow.current * 0.16;
     // Candela at a few centimeters from the ceiling: small numbers, or it all burns white
-    if (light.current) light.current.intensity = glow.current * 0.35;
+    if (light.current) light.current.intensity = glow.current * 0.1;
   });
 
   return (
@@ -171,7 +183,7 @@ function Framing() {
   }, [camera, width, height]);
 
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reducedMotion()) return;
     // Listen on the window: the text overlay would swallow canvas pointer events
     const onMove = (event: PointerEvent) => {
       if (event.pointerType !== "mouse") return;
@@ -200,7 +212,9 @@ function House({ pose, children }: { pose: Pose; children: ReactNode }) {
     // A full turn looks like none, so never spin the house back through one
     const turn = 2 * Math.PI;
     const target = pose.roomSpin + turn * Math.round((r.rotation.y - pose.roomSpin) / turn);
-    r.rotation.y = THREE.MathUtils.damp(r.rotation.y, target, 2.5, delta);
+    // A room swinging across the whole screen is a lot; without motion it cuts from quarter to quarter
+    r.rotation.y = reducedMotion() ? target : THREE.MathUtils.damp(r.rotation.y, target, 2.5, delta);
+    houseTurn.left = THREE.MathUtils.radToDeg(Math.abs(target - r.rotation.y));
   });
   return (
     <group ref={room}>
@@ -209,6 +223,24 @@ function House({ pose, children }: { pose: Pose; children: ReactNode }) {
       {children}
     </group>
   );
+}
+
+/** True when the browser draws WebGL on the processor. The full scene runs at a frame or two a second there. */
+function drawsInSoftware(): boolean {
+  const gl = document.createElement("canvas").getContext("webgl2");
+  const info = gl?.getExtension("WEBGL_debug_renderer_info");
+  const renderer = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+  gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  return /swiftshader|llvmpipe|softpipe|basic render/i.test(renderer);
+}
+
+/** Lifts the curtain once the models are in and a frame has been drawn. */
+function Curtain({ onReady }: { onReady: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (++frames.current === 2) onReady();
+  });
+  return null;
 }
 
 export function Scene({
@@ -221,27 +253,40 @@ export function Scene({
   const pose = poseFor(state);
   // Where the bulb is right now, so the chain knows when glass is in its way
   const bulbY = useRef(HIDDEN_Y);
+  const [ready, setReady] = useState(false);
+  const [lite] = useState(drawsInSoftware);
   return (
     <Canvas
-      shadows="percentage"
-      dpr={[1, 2]}
+      className="scene-canvas"
+      data-ready={ready}
+      shadows={lite ? false : "percentage"}
+      dpr={lite ? 0.6 : [1, 2]}
       camera={{ fov: FOV, near: 0.01, far: 20 }}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
+      gl={{ antialias: !lite, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
+      onCreated={({ gl }) => {
+        if (lite) gl.transmissionResolutionScale = 0.5;
+      }}
     >
       <Framing />
       <color attach="background" args={["#0b0a09"]} />
       <hemisphereLight args={["#5d6a85", "#0b0a09", 0.08]} />
-      <Environment files="/hdri/brown_photostudio_02_1k.hdr" environmentIntensity={0.3} />
+      <Environment files="/hdri/brown_photostudio_02_1k.hdr" environmentIntensity={0.42} />
       <House pose={pose}>
         <Garland fired={fired} everyone={everyone} onRun={onRun} />
       </House>
       <PullChain onPull={onPull} bulbY={bulbY} />
       <Bulb pose={pose} bulbY={bulbY} />
-      <EffectComposer>
-        {/* Enough to glow, not so much that the lit bulb washes out the ceiling and the string */}
-        <Bloom mipmapBlur luminanceThreshold={1.15} intensity={0.8} radius={0.7} />
-        <Vignette offset={0.25} darkness={0.75} />
-      </EffectComposer>
+      {/* Without the composer the renderer does the tone mapping itself, so the light stays the same */}
+      {!lite && (
+        <EffectComposer>
+          {/* Enough to glow, not so much that the lit bulb washes out the ceiling and the string */}
+          <Bloom mipmapBlur luminanceThreshold={1.6} intensity={0.45} radius={0.55} />
+          {/* The composer turns the renderer's own tone mapping off. Without one the porcelain burns to flat yellow. */}
+          <ToneMapping mode={ACES_FILMIC} />
+          <Vignette offset={0.25} darkness={0.75} />
+        </EffectComposer>
+      )}
+      <Curtain onReady={() => setReady(true)} />
     </Canvas>
   );
 }

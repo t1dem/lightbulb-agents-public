@@ -18,9 +18,10 @@ export const notifyTenant = inngest.createFunction(
 
     await step.run("hear-the-news", () =>
       change(building, (house) => {
+        const text = reply.replace("{agents}", String(findJob(house, jobId)?.agents.length ?? "How many"));
         // Tenants are people being told, not agents doing the job, so they stay out of the tally
-        house.tenants.push({ at: Date.now(), jobId, name: tenant, text: reply });
-        say(house, tenant, reply, jobId);
+        house.tenants.push({ at: Date.now(), jobId, name: tenant, text });
+        say(house, tenant, text, jobId);
         const heard = house.tenants.filter((t) => t.jobId === jobId).length;
         fire(house, "Throttling", `${heard} of ${TENANTS.length} flats told about the ${room}, three every three seconds.`);
       }),

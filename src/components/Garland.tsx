@@ -6,7 +6,7 @@ import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, u
 import * as THREE from "three";
 import type { Action } from "@/lib/actions";
 import { type Firing, PERSONA_NAMES, PERSONAS, type Primitive, type Tally } from "@/lib/house";
-import { BULB_URL, bulbParts, clearGlass } from "./bulb";
+import { BULB_URL, bulbParts, clearGlass, heatFilament, smokeGlass } from "./bulb";
 import { cameraHome, FOV, LOOK_AT, VIEW } from "./view";
 
 // In the order a run reaches them. The last three need a wrong bulb or rush hour.
@@ -30,8 +30,8 @@ const WHAT: Record<Primitive, string> = {
   "Durable steps": "The inspector fails once. Only he runs again.",
   Invoke: "The inspector is a function of his own.",
   "Wait for event": "The run pauses until someone holds the ladder.",
-  "Sleep and cancel": "Five seconds of warm-up. A pull on the chain cancels it.",
-  "Fan-out": "One event tells all nine flats.",
+  "Sleep and cancel": "The run sleeps for ten seconds of warm-up. A pull on the chain cancels it.",
+  "Fan-out": "One step sends nine events, and each starts its own run.",
   "Agent Evals": "Each finished run gets one evaluation: did the bulb go in on the first try?",
   Throttling: "The intercom reaches three flats at a time.",
   Batching: "Meter readings, billed up to five at once.",
@@ -73,7 +73,8 @@ const FINALE_S = 3.2;
 export type GarlandProps = {
   fired: Partial<Record<Primitive, Firing>> | undefined;
   everyone: Tally | null | undefined;
-  onRun: (action: Action) => void;
+  /** Missing while a recording plays: there is nothing to run. */
+  onRun: ((action: Action) => void) | undefined;
 };
 
 /** Where each bulb hangs for this screen: the string spans what the camera sees, and runs off both edges. */
@@ -96,6 +97,21 @@ function layout(width: number, height: number) {
   });
   const wire = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 160, 0.0009, 6, false);
   return { hangs, wire, scale, length, spacing };
+}
+
+/** A soft round falloff for the light around a small bulb. Cheaper and tighter than bloom, and it can't reach the next one. */
+function haloTexture() {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const r = Math.hypot((i % size) - 31.5, Math.floor(i / size) - 31.5) / 31.5;
+    const light = Math.max(0, 1 - r) ** 2;
+    data.set([255, 255, 255, Math.round(255 * light)], i * 4);
+  }
+  const texture = new THREE.DataTexture(data, size, size);
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** The latest feature used, if it fired a moment ago. */
@@ -174,7 +190,7 @@ function Tag({
   scene: HTMLCanvasElement;
   width: number;
   height: number;
-  onRun: (action: Action) => void;
+  onRun: ((action: Action) => void) | undefined;
   onEnter: () => void;
   onLeave: () => void;
   onFocus: (focused: boolean) => void;
@@ -264,7 +280,7 @@ function Tag({
                 {firing ? (PROOF[primitive] ?? firing.proof) : WHAT[primitive]}
               </p>
               {primitive === "Agent Evals" && everyone && <PromptResults id={`${detail}-results`} everyone={everyone} />}
-              {tryIt && (
+              {tryIt && onRun && (
                 <button
                   type="button"
                   className="bulb-tag-action"
@@ -309,6 +325,10 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
       }),
     [scene],
   );
+
+  const halo = useMemo(haloTexture, []);
+  useEffect(() => () => halo.dispose(), [halo]);
+  const halos = useRef<(THREE.SpriteMaterial | null)[]>([]);
 
   const root = useRef<THREE.Group>(null);
   const swings = useRef<(THREE.Group | null)[]>([]);
@@ -417,9 +437,16 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
       const flicker = age < 0.8 ? 0.35 + 0.65 * Math.abs(Math.sin(age * 37) * Math.sin(age * 11)) : 1;
       m.glow = THREE.MathUtils.damp(m.glow, on ? flicker * wave : 0, on ? 8 : 2.5, delta);
       const { filament, glass } = bulbs[i];
-      // Dimmer than the fixture, or the string drowns it in bloom
-      if (filament) filament.emissiveIntensity = m.glow * 8;
-      if (glass) glass.emissiveIntensity = m.glow * 0.3;
+      if (filament) {
+        heatFilament(filament, m.glow);
+        filament.emissiveIntensity = m.glow * 22;
+      }
+      if (glass) {
+        smokeGlass(glass, m.glow);
+        glass.emissiveIntensity = m.glow * 0.08;
+      }
+      const around = halos.current[i];
+      if (around) around.opacity = m.glow * 0.4;
       if (on) lit++;
     });
     if (light.current) {
@@ -469,6 +496,18 @@ export function Garland({ fired, everyone, onRun }: GarlandProps) {
                 {/* Screw-up, seated a few millimeters into the socket */}
                 <primitive object={bulbs[i].model} rotation-x={Math.PI} position-y={-0.004 + SCREW_TOP} />
               </group>
+              <sprite position-y={middle} scale={spacing * 1.25} raycast={() => null}>
+                <spriteMaterial
+                  ref={(material) => {
+                    halos.current[i] = material;
+                  }}
+                  map={halo}
+                  color="#ff8a2a"
+                  opacity={0}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                />
+              </sprite>
             </group>
             {/* A fatter target than the bulb, still clear of its neighbors */}
             <mesh

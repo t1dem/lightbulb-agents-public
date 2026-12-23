@@ -29,8 +29,7 @@ export async function recordEval(persona: Persona, litFirstTry: boolean): Promis
   return env.EVERYONE.get(env.EVERYONE.idFromName("everyone")).record(persona, litFirstTry);
 }
 
-
-/** Admit public actions through the account-wide demo budget. */
-export function admit(cost: number): Promise<boolean> {
+/** Admit public actions through the account-wide demo budget: null, or when to come back. */
+export function admit(cost: number): Promise<number | null> {
   return env.EVERYONE.get(env.EVERYONE.idFromName("everyone")).admit(cost);
 }
