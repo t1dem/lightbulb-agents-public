@@ -68,7 +68,8 @@ async function act(request: Request) {
   // A bulb fans out to nine tenant jobs, so charge it more than a switch pull.
   const cost = action.type === "rush" ? 66 : action.type === "change" ? 20 : 1;
   const retryAt = await admit(cost);
-  if (retryAt !== null) {
+  // For a moment after a deploy the old object can still answer, and its "yes" is `true`, not null
+  if (typeof retryAt === "number") {
     // Sent as a wait, not a time, so a visitor's wrong clock can't stretch the countdown
     return Response.json({ error: "The demo budget is spent.", retryInMs: retryAt - Date.now() }, { status: 429 });
   }
